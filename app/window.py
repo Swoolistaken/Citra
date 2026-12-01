@@ -51,7 +51,6 @@ class MiniPhotoshopApp:
         self.preview_frame = None
         self.preview_playing = False
         self._preview_job = None
-        self._seeking = False
         self._preview_interval = 33
 
         self._build_ui()
@@ -178,10 +177,13 @@ class MiniPhotoshopApp:
                   font=("Segoe UI", 8)).pack(side=tk.RIGHT, padx=(2, 4), pady=4)
 
         self.seek_scale = tk.Scale(bar, from_=0, to=1000, orient=tk.HORIZONTAL,
-                                   command=self.on_seek, showvalue=False, bg="#252526",
+                                   showvalue=False, bg="#252526",
                                    fg="#a9b7c6", troughcolor="#3c3f41",
                                    highlightthickness=0, bd=0, sliderrelief=tk.FLAT)
         self.seek_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+        # Tanpa opsi command: nilai yang diubah program dari loop pemutaran
+        # tidak boleh memicu seek balik. Seek hanya dari aksi mouse pengguna.
+        self.seek_scale.bind("<ButtonRelease-1>", self._on_seek_release)
 
     # ------------------------------------------------------------------
     # Aksi toolbar
@@ -308,9 +310,9 @@ class MiniPhotoshopApp:
             self._preview_interval = int(min(max(1000.0 / self.source.fps, 15), 100))
 
         self.preview_bar.pack(side=tk.BOTTOM, fill=tk.X)
-        state = tk.NORMAL if self.source.is_video else tk.DISABLED
-        self.btn_play.config(text="Jeda", state=state)
-        self.seek_scale.config(state=state)
+        bisa_seek = self.source.is_video and self.source.frame_count > 0
+        self.btn_play.config(text="Jeda", state=tk.NORMAL if self.source.is_video else tk.DISABLED)
+        self.seek_scale.config(state=tk.NORMAL if bisa_seek else tk.DISABLED)
         self.status_label.config(text=status)
         self._schedule_preview()
 
@@ -337,8 +339,13 @@ class MiniPhotoshopApp:
             if frame is None:
                 self.preview_playing = False
                 self.btn_play.config(text="Putar")
-                self.status_label.config(
-                    text="Akhir video. Geser slider atau tekan Ambil Frame")
+                if self.source.frame_count and \
+                        self.source.current_frame_index() >= self.source.frame_count:
+                    self.status_label.config(
+                        text="Akhir video. Geser slider atau tekan Ambil Frame")
+                else:
+                    self.status_label.config(
+                        text="Gagal membaca frame video. Format mungkin tidak didukung")
             else:
                 self._show_preview_frame(frame)
         if self.preview_playing:
@@ -349,9 +356,11 @@ class MiniPhotoshopApp:
         self.viewer_before.render(frame)
         if self.source.is_video and self.source.frame_count > 0:
             pos = max(self.source.current_frame_index() - 1, 0)
-            self._seeking = True
             self.seek_scale.set(min(1000, int(pos * 1000 / self.source.frame_count)))
-            self._seeking = False
+
+    def _on_seek_release(self, event=None):
+        """Pengguna melepas slider: pindah ke frame itu."""
+        self.on_seek(self.seek_scale.get())
 
     def toggle_preview_play(self):
         """Putar atau jeda video."""
@@ -366,7 +375,7 @@ class MiniPhotoshopApp:
 
     def on_seek(self, value):
         """Pindah posisi video sesuai slider, lalu jeda di frame itu."""
-        if self._seeking or not self.source.active or not self.source.is_video:
+        if not self.source.active or not self.source.is_video:
             return
         if self.source.frame_count <= 0:
             return
