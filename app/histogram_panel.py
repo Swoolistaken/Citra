@@ -39,12 +39,14 @@ class HistogramPanel:
         ]:
             ax.clear()
             ax.set_facecolor("#252526")
-            ax.plot(hist_data['r'], color="#ff5555", linewidth=1.2)
-            ax.plot(hist_data['g'], color="#50fa7b", linewidth=1.2)
-            ax.plot(hist_data['b'], color="#61afef", linewidth=1.2)
-            ax.fill_between(range(256), hist_data['r'], color="#ff5555", alpha=0.12)
-            ax.fill_between(range(256), hist_data['g'], color="#50fa7b", alpha=0.12)
-            ax.fill_between(range(256), hist_data['b'], color="#61afef", alpha=0.12)
+            ax.set_axisbelow(True)
+            # Area bertumpuk ala referensi: kanal biru paling belakang, merah
+            # paling depan, dengan garis tepi tipis per kanal.
+            for channel, color in [("r", "#ff5555"), ("g", "#50fa7b"), ("b", "#61afef")]:
+                values = hist_data[channel]
+                ax.fill_between(range(256), values, step="mid", color=color,
+                                alpha=0.5, linewidth=0)
+                ax.step(range(256), values, where="mid", color=color, linewidth=1.1)
             ax.set_title(title, color="#e0e0e0", fontsize=8.5, fontweight="bold", pad=4)
             ax.set_xlim([0, 255])
             ax.tick_params(colors="#aaaaaa", labelsize=7)
