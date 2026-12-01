@@ -25,6 +25,9 @@ class HistogramPanel:
         self.graph_canvas = FigureCanvasTkAgg(self.fig, master=parent)
         self.graph_canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
+        # Catatan potong skala diletakkan di margin bawah gambar, bukan di area plot.
+        self._clip_note = self.fig.text(0.01, 0.02, "", color="#aaaaaa", fontsize=6.5)
+
     @staticmethod
     def _shared_ymax(h_before, h_after):
         """Batas Y yang sama untuk kedua panel, dipotong bila ada spike ekstrem."""
@@ -50,6 +53,8 @@ class HistogramPanel:
         h_before = compute_rgb_histograms(before_image)
         h_after = compute_rgb_histograms(after_image)
         ymax, clipped = self._shared_ymax(h_before, h_after)
+        self._clip_note.set_text(
+            "Skala Y dipotong: bin melebihi batas atas" if clipped else "")
 
         for ax, hist_data, title in [
             (self.ax_before, h_before, "Histogram Intensitas Piksel - BEFORE"),
@@ -70,8 +75,5 @@ class HistogramPanel:
             ax.grid(True, linestyle="--", alpha=0.2, color="#888888")
             for spine in ax.spines.values():
                 spine.set_color("#444444")
-            if clipped:
-                ax.text(1.0, 1.01, "puncak dipotong", transform=ax.transAxes,
-                        ha="right", va="bottom", color="#aaaaaa", fontsize=6.5)
 
         self.graph_canvas.draw()
