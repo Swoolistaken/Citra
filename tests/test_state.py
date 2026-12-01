@@ -63,3 +63,23 @@ def test_apply_tanpa_citra_false():
     assert not state.apply(image_negative)
     assert not state.undo()
     assert not state.reset()
+
+
+def test_load_array_mengisi_citra_dan_menghapus_riwayat():
+    state = EditorState()
+    state.load_array(np.zeros((16, 16, 3), dtype=np.uint8))
+    state.apply(image_negative)
+
+    frame = np.full((10, 12, 3), 45, dtype=np.uint8)
+    state.load_array(frame)
+
+    assert state.original_image.shape == (10, 12, 3)
+    assert np.array_equal(state.current_image, frame)
+    assert state.history == []
+    assert state.original_image is not frame
+
+
+def test_load_array_none_raise():
+    state = EditorState()
+    with pytest.raises(ValueError):
+        state.load_array(None)

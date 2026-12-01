@@ -10,6 +10,14 @@ Aplikasi editor citra berbasis Python (Tkinter + OpenCV + NumPy) yang mengimplem
 6. **Operasi Geometri**: Flip Horizontal & Rotasi 90 derajat
 7. **Citra Berwarna & Fitur Interaktif**: Magic Wand (Segmentasi HSV) & Object Eraser (Inpainting Telea)
 
+## Sumber Gambar
+
+- `Buka Gambar`: memuat berkas JPG, PNG, atau BMP.
+- `Kamera`: pratinjau langsung dari webcam di panel BEFORE, lalu `Ambil Frame`.
+- `Video`: memutar berkas video dengan tombol putar/jeda dan slider posisi, lalu `Ambil Frame`.
+
+Frame yang diambil menjadi citra editor, sehingga semua filter dan tool interaktif bisa dipakai di atasnya.
+
 ## Cara Menjalankan
 
 1. Buat virtual environment dan install library:
@@ -27,7 +35,7 @@ Catatan: di Windows, gunakan `py` jika perintah `python` tidak tersedia.
 ## Struktur Proyek
 
 - `core/`: fungsi pengolahan citra murni, satu modul per bab, tanpa GUI.
-- `app/`: antarmuka Tkinter (state, viewer, panel histogram, katalog operasi).
+- `app/`: antarmuka Tkinter (state, viewer, panel histogram, katalog operasi, sumber kamera/video).
 - `tests/`: smoke test pytest.
 - `docs/`: dokumentasi dan jurnal keputusan.
 

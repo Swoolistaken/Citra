@@ -17,8 +17,14 @@ class EditorState:
         img = cv2.imread(path)
         if img is None:
             raise ValueError("Gagal memuat gambar.")
-        self.original_image = img.copy()
-        self.current_image = img.copy()
+        self.load_array(img)
+
+    def load_array(self, image):
+        """Muat citra dari array memori, misalnya frame kamera atau video."""
+        if image is None:
+            raise ValueError("Citra tidak tersedia.")
+        self.original_image = image.copy()
+        self.current_image = image.copy()
         self.history = []
 
     def push_history(self):

@@ -66,6 +66,7 @@ app/                  Tkinter layer
   state.py            EditorState: original/current image, undo history (cap 15)
   viewer.py           ImageViewer: canvas render, scale, mouse-to-pixel mapping
   histogram_panel.py  matplotlib before/after histogram panel
+  capture.py          FrameSource: kamera dan video lewat cv2.VideoCapture
   window.py           MiniPhotoshopApp: layout, toolbar, tool modes, event wiring
 tests/                pytest smoke tests, synthetic images, no GUI needed
 docs/                 documentation pipeline and decision journal

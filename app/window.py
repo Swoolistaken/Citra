@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from app import operations
+from app.capture import FrameSource
 from app.histogram_panel import HistogramPanel
 from app.state import EditorState
 from app.viewer import ImageViewer
@@ -45,7 +46,16 @@ class MiniPhotoshopApp:
         self.eraser_mask = None
         self.last_x, self.last_y = None, None
 
+        # Sumber kamera dan video untuk panel BEFORE.
+        self.source = FrameSource()
+        self.preview_frame = None
+        self.preview_playing = False
+        self._preview_job = None
+        self._seeking = False
+        self._preview_interval = 33
+
         self._build_ui()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         try:
             self.load_image("sample_image.jpg")
@@ -63,6 +73,8 @@ class MiniPhotoshopApp:
         btn_style = {"bg": "#3c3f41", "fg": "white", "relief": tk.FLAT,
                      "padx": 12, "pady": 6, "font": ("Segoe UI", 9, "bold")}
         tk.Button(topbar, text="Buka Gambar", command=self.open_file, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
+        tk.Button(topbar, text="Kamera", command=self.open_camera, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
+        tk.Button(topbar, text="Video", command=self.open_video, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
         tk.Button(topbar, text="Simpan Hasil (After)", command=self.save_file, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
         tk.Button(topbar, text="Undo", command=self.undo, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
         tk.Button(topbar, text="Reset Asli", command=self.reset_image, **btn_style).pack(side=tk.LEFT, padx=6, pady=6)
@@ -131,6 +143,7 @@ class MiniPhotoshopApp:
         tk.Label(before_box, text="BEFORE (Citra Asli)", bg="#252526", fg="#cccccc",
                  font=("Segoe UI", 9, "bold"), pady=4).pack(fill=tk.X)
         self.viewer_before = ImageViewer(before_box, ui_scale=self.ui_scale)
+        self._build_preview_bar(before_box)
 
         after_box = tk.Frame(images_panel, bg="#1e1e1e", bd=1, relief=tk.SOLID)
         after_box.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(4, 0))
@@ -147,6 +160,28 @@ class MiniPhotoshopApp:
         graph_panel.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         graph_panel.pack_propagate(False)
         self.histogram_panel = HistogramPanel(graph_panel, ui_scale=self.ui_scale)
+
+    def _build_preview_bar(self, parent):
+        """Bar pemutaran video dan penjepretan frame. Tersembunyi saat tidak dipakai."""
+        bar_btn = {"bg": "#4b6eaf", "fg": "white", "relief": tk.FLAT,
+                   "padx": 8, "pady": 3, "font": ("Segoe UI", 8)}
+        bar = tk.Frame(parent, bg="#252526")
+        self.preview_bar = bar
+
+        self.btn_play = tk.Button(bar, text="Jeda", command=self.toggle_preview_play, **bar_btn)
+        self.btn_play.pack(side=tk.LEFT, padx=(4, 2), pady=4)
+
+        tk.Button(bar, text="Ambil Frame", command=self.capture_frame,
+                  **bar_btn).pack(side=tk.RIGHT, padx=2, pady=4)
+        tk.Button(bar, text="Tutup", command=self.stop_preview, bg="#5f3f3f", fg="white",
+                  relief=tk.FLAT, padx=8, pady=3,
+                  font=("Segoe UI", 8)).pack(side=tk.RIGHT, padx=(2, 4), pady=4)
+
+        self.seek_scale = tk.Scale(bar, from_=0, to=1000, orient=tk.HORIZONTAL,
+                                   command=self.on_seek, showvalue=False, bg="#252526",
+                                   fg="#a9b7c6", troughcolor="#3c3f41",
+                                   highlightthickness=0, bd=0, sliderrelief=tk.FLAT)
+        self.seek_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
 
     # ------------------------------------------------------------------
     # Aksi toolbar
@@ -244,11 +279,142 @@ class MiniPhotoshopApp:
             self.status_label.config(text="Object Eraser (Inpainting) selesai!")
 
     # ------------------------------------------------------------------
+    # Sumber kamera dan video
+    # ------------------------------------------------------------------
+    def open_camera(self):
+        """Buka kamera dan mulai pratinjau langsung di panel BEFORE."""
+        if not self.source.open_camera(0):
+            messagebox.showerror("Kamera", "Kamera tidak dapat dibuka.")
+            return
+        self._start_preview("Kamera aktif: tekan Ambil Frame untuk memakai satu frame")
+
+    def open_video(self):
+        """Buka berkas video dan mulai pemutaran di panel BEFORE."""
+        path = filedialog.askopenfilename(
+            filetypes=[("Video Files", "*.mp4 *.avi *.mov *.mkv *.wmv")])
+        if not path:
+            return
+        if not self.source.open_video(path):
+            messagebox.showerror("Video", "Berkas video tidak dapat dibuka.")
+            return
+        self._start_preview("Video dimuat: putar, geser slider, atau Ambil Frame")
+
+    def _start_preview(self, status):
+        """Tampilkan bar pratinjau dan mulai loop pembacaan frame."""
+        self.preview_frame = None
+        self.preview_playing = True
+        self._preview_interval = 33
+        if self.source.is_video and self.source.fps > 1:
+            self._preview_interval = int(min(max(1000.0 / self.source.fps, 15), 100))
+
+        self.preview_bar.pack(side=tk.BOTTOM, fill=tk.X)
+        state = tk.NORMAL if self.source.is_video else tk.DISABLED
+        self.btn_play.config(text="Jeda", state=state)
+        self.seek_scale.config(state=state)
+        self.status_label.config(text=status)
+        self._schedule_preview()
+
+    def _schedule_preview(self):
+        self._cancel_preview_job()
+        self._preview_job = self.root.after(self._preview_interval, self._preview_tick)
+
+    def _cancel_preview_job(self):
+        if self._preview_job is not None:
+            try:
+                self.root.after_cancel(self._preview_job)
+            except tk.TclError:
+                pass
+            self._preview_job = None
+
+    def _preview_tick(self):
+        """Ambil frame berikutnya lalu jadwalkan tick selanjutnya."""
+        self._preview_job = None
+        if not self.source.active:
+            self.stop_preview()
+            return
+        if self.preview_playing:
+            frame = self.source.read()
+            if frame is None:
+                self.preview_playing = False
+                self.btn_play.config(text="Putar")
+                self.status_label.config(
+                    text="Akhir video. Geser slider atau tekan Ambil Frame")
+            else:
+                self._show_preview_frame(frame)
+        if self.preview_playing:
+            self._schedule_preview()
+
+    def _show_preview_frame(self, frame):
+        self.preview_frame = frame
+        self.viewer_before.render(frame)
+        if self.source.is_video and self.source.frame_count > 0:
+            pos = max(self.source.current_frame_index() - 1, 0)
+            self._seeking = True
+            self.seek_scale.set(min(1000, int(pos * 1000 / self.source.frame_count)))
+            self._seeking = False
+
+    def toggle_preview_play(self):
+        """Putar atau jeda video."""
+        if not self.source.active or not self.source.is_video:
+            return
+        self.preview_playing = not self.preview_playing
+        self.btn_play.config(text="Jeda" if self.preview_playing else "Putar")
+        if self.preview_playing:
+            self._schedule_preview()
+        else:
+            self._cancel_preview_job()
+
+    def on_seek(self, value):
+        """Pindah posisi video sesuai slider, lalu jeda di frame itu."""
+        if self._seeking or not self.source.active or not self.source.is_video:
+            return
+        if self.source.frame_count <= 0:
+            return
+        index = min(int(float(value) * self.source.frame_count / 1000),
+                    self.source.frame_count - 1)
+        frame = self.source.seek_frame(index)
+        if frame is None:
+            return
+        self.preview_playing = False
+        self.btn_play.config(text="Putar")
+        self._cancel_preview_job()
+        self._show_preview_frame(frame)
+
+    def capture_frame(self):
+        """Jadikan frame pratinjau sebagai citra editor."""
+        if self.preview_frame is None:
+            self.status_label.config(text="Belum ada frame untuk diambil")
+            return
+        frame = self.preview_frame.copy()
+        self.stop_preview()
+        self.state.load_array(frame)
+        self.refresh_all()
+        self.status_label.config(
+            text=f"Frame diambil ({frame.shape[1]}x{frame.shape[0]}), siap diolah")
+
+    def stop_preview(self):
+        """Tutup sumber dan kembalikan panel BEFORE ke citra editor."""
+        self._cancel_preview_job()
+        self.preview_playing = False
+        self.source.close()
+        self.preview_frame = None
+        self.preview_bar.pack_forget()
+        self.refresh_all()
+
+    def _on_close(self):
+        """Lepaskan kamera atau video sebelum jendela ditutup."""
+        self._cancel_preview_job()
+        self.source.close()
+        self.root.destroy()
+
+    # ------------------------------------------------------------------
     # Refresh tampilan
     # ------------------------------------------------------------------
     def refresh_all(self):
         if self.state.original_image is not None:
             self.viewer_before.render(self.state.original_image)
+        else:
+            self.viewer_before.canvas.delete("all")
         if self.state.current_image is not None:
             self.viewer_after.render(self.state.current_image)
         self.histogram_panel.update(self.state.original_image, self.state.current_image)
