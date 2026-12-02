@@ -18,8 +18,9 @@ Verified on Windows, 2026-11-23:
 - The `python` command is a broken Microsoft Store alias on this machine.
   Use `py` instead.
 - Virtual environment lives in `.venv/` (gitignored).
-- Run everything from the repo root. The app autoloads `sample_image.jpg`
-  by relative path.
+- Run everything from the repo root. Dialogs start in the repo root and the
+  app autoloads `sample_image.jpg` from the repo root regardless of the
+  current working directory.
 
 Setup:
 

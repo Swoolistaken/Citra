@@ -1,6 +1,7 @@
 """Jendela utama: tata letak, toolbar, sidebar, dan interaksi tool mouse."""
 import sys
 import tkinter as tk
+from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import cv2
@@ -12,6 +13,9 @@ from app.histogram_panel import HistogramPanel
 from app.state import EditorState
 from app.viewer import ImageViewer
 from core.interactive import inpaint_erase, magic_wand_remove_bg
+
+# Folder proyek, dipakai sebagai lokasi awal dialog dan media bawaan.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _work_area(root):
@@ -57,7 +61,7 @@ class MiniPhotoshopApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         try:
-            self.load_image("sample_image.jpg")
+            self.load_image(str(PROJECT_ROOT / "sample_image.jpg"))
         except Exception:
             pass
 
@@ -193,7 +197,9 @@ class MiniPhotoshopApp:
         self.refresh_all()
 
     def open_file(self):
-        path = filedialog.askopenfilename(filetypes=[("Image Files", "*.jpg *.jpeg *.png *.bmp")])
+        path = filedialog.askopenfilename(
+            initialdir=str(PROJECT_ROOT),
+            filetypes=[("Image Files", "*.jpg *.jpeg *.png *.bmp")])
         if path:
             self.load_image(path)
             self.tool_mode = "none"
@@ -202,7 +208,9 @@ class MiniPhotoshopApp:
     def save_file(self):
         if self.state.current_image is None:
             return
-        path = filedialog.asksaveasfilename(defaultextension=".png", filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg")])
+        path = filedialog.asksaveasfilename(
+            initialdir=str(PROJECT_ROOT), defaultextension=".png",
+            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg")])
         if path:
             cv2.imwrite(path, self.state.current_image)
             messagebox.showinfo("Tersimpan", f"Gambar hasil (After) berhasil disimpan ke:\n{path}")
@@ -293,6 +301,7 @@ class MiniPhotoshopApp:
     def open_video(self):
         """Buka berkas video dan mulai pemutaran di panel BEFORE."""
         path = filedialog.askopenfilename(
+            initialdir=str(PROJECT_ROOT),
             filetypes=[("Video Files", "*.mp4 *.avi *.mov *.mkv *.wmv")])
         if not path:
             return
